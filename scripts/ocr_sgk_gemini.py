@@ -1,15 +1,17 @@
 """
 Script OCR tự động 7 cuốn SGK Sinh học & KHTN (Kết nối tri thức với cuộc sống)
-bằng Gemini API (gemini-2.5-flash), xuất đồng thời:
+bằng Gemini API (mặc định: gemini-3.5-flash-lite), xuất đồng thời:
   1. File Markdown (.md) theo từng lớp để nhóm dễ đọc và soát lỗi (đáp ứng A1.a).
   2. File JSONL (.jsonl) chuẩn Unicode NFC kèm metadata (Môn, Bộ sách, Lớp, Chương, Bài, Trang)
      để đưa thẳng vào bước chia chunk & tạo Vector DB (đáp ứng A2.a, A2.b).
 
-Tính năng:
-  - Hỗ trợ OCR đúng khoảng trang Sinh học cho KHTN 6–9 (tiết kiệm thời gian & token).
-  - Tự động lưu tiến độ (checkpoint) sau mỗi trang: nếu bị ngắt hoặc hết rate limit,
-    chạy lại lệnh cũ sẽ tự động tiếp tục từ trang chưa làm.
-  - Tự động retry khi gặp lỗi 429 (Rate Limit) hoặc lỗi mạng tạm thời.
+Bản nâng cấp (v2):
+  - Tự động phát hiện và bỏ qua các trang trắng (0 ký tự) trong checkpoint cũ để chạy bù.
+  - Chống trang trắng khi gọi API: nếu Gemini trả kết quả rỗng (do nghẽn hoặc bộ lọc lặp văn bản),
+    tự động thử lại bằng prompt dự phòng để đảm bảo không sót trang nào.
+  - Nhận diện chuẩn hơn tiêu đề Chương / Bài (kể cả khi in đậm **BÀI ...** hoặc xuống dòng)
+    và tự động cập nhật lại metadata Chương/Bài theo đúng thứ tự trang khi xuất file cuối.
+  - Tự động retry khi gặp lỗi 429 (Rate Limit) hoặc 503 (High Demand).
 """
 
 import argparse
@@ -19,9 +21,15 @@ import os
 import re
 import time
 import unicodedata
+import warnings
 from pathlib import Path
 
-import fitz  # PyMuPDF
+warnings.filterwarnings("ignore", category=FutureWarning)
+try:
+    import pymupdf as fitz  # PyMuPDF mới
+except ImportError:
+    import fitz  # Fallback bản cũ
+
 from google import genai
 from google.genai import types
 from PIL import Image
@@ -39,8 +47,6 @@ BOOKS_CONFIG = [
         "bo_sach": "Kết nối tri thức với cuộc sống",
         "filename": "SGK KHTN 6.pdf",
         "nguon": "SGK Khoa học tự nhiên 6 - Kết nối tri thức",
-        # Phần Sinh học KHTN 6: Chương V (Tế bào) -> hết Chương VII (Đa dạng thế giới sống)
-        # Có thể chỉnh lại khoảng trang PDF thực tế sau khi mở xem mục lục file PDF
         "page_start": None,
         "page_end": None,
         "notes": "Chỉ cần giữ các bài thuộc Chương I (dụng cụ quan sát) và Chương V, VI, VII.",
@@ -107,16 +113,22 @@ BOOKS_CONFIG = [
     },
 ]
 
-OCR_PROMPT = """Bạn là chuyên gia số hoá sách giáo khoa Sinh học Việt Nam.
-Hãy trích xuất TOÀN BỘ nội dung chữ từ trang sách giáo khoa này sang định dạng Markdown sạch, chính xác tuyệt đối tiếng Việt (UTF-8).
+OCR_PROMPT = """Bạn là chuyên gia số hoá tài liệu học tập Sinh học tiếng Việt.
+Hãy trích xuất TOÀN BỘ nội dung chữ từ trang tài liệu này sang định dạng Markdown sạch, chính xác tuyệt đối tiếng Việt (UTF-8).
 
 Quy tắc bắt buộc:
-1. Giữ nguyên cấu trúc tiêu đề: Chương (`#`), Bài (`##`), Mục (`###`).
+1. Giữ nguyên cấu trúc tiêu đề: Chương (`#`), Bài (`##`), Mục (`###`). Nếu tên Bài nằm trên 2 dòng (ví dụ "BÀI 20" rồi xuống dòng tên bài), hãy ghép lại trên cùng 1 dòng tiêu đề `## BÀI 20. <Tên bài>`.
 2. Chuyển mọi bảng biểu thành bảng Markdown chuẩn (`| ... |`).
 3. Giữ nguyên công thức, ký hiệu sinh học/hoá học (ví dụ: CO2, H2O, ATP, 3' -> 5', C6H12O6) hoặc LaTeX đơn giản nếu là biểu thức toán.
 4. Nếu trang có hình ảnh/sơ đồ/đồ thị: ghi chú ngắn gọn chú thích hình (ví dụ: `[Hình 12.3: Cấu trúc kháng thể]`), KHÔNG bịa thêm nội dung không có trên trang.
-5. Bỏ qua chữ watermark, số trang trang trí ở góc nếu trùng lặp, chỉ trả về nội dung Markdown của trang sách.
+5. Bỏ qua chữ watermark, chỉ trả về nội dung Markdown của trang.
 6. Ở dòng đầu tiên, ghi rõ số trang in trên sách (nếu nhìn thấy) theo dạng `<!-- TRANG_SACH: <số> -->`, nếu không thấy ghi `<!-- TRANG_SACH: N/A -->`."""
+
+OCR_PROMPT_FALLBACK = """Hãy đóng vai trợ lý học tập và chuyển đổi nội dung hình ảnh trang tài liệu Sinh học này thành ghi chú Markdown đầy đủ bằng tiếng Việt (UTF-8) để sinh viên ôn tập.
+Yêu cầu:
+- Ghi số trang in ở dòng đầu theo mẫu `<!-- TRANG_SACH: <số hoặc N/A> -->`.
+- Giữ đầy đủ các tiêu đề Chương (`#`), Bài (`##`), Mục (`###`), định nghĩa, công thức, câu hỏi luyện tập, bảng biểu (dạng Markdown table) và chú thích hình ảnh có trong trang.
+- Nếu trang chỉ có hình bìa/ảnh minh hoạ không có chữ, hãy mô tả ngắn gọn nội dung trang trong 1–2 câu (không được trả về rỗng)."""
 
 
 def normalize_nfc(text: str) -> str:
@@ -124,6 +136,10 @@ def normalize_nfc(text: str) -> str:
     text = re.sub(r"\r\n?", "\n", text)
     text = re.sub(r"[ \t]+\n", "\n", text)
     return text.strip()
+
+
+def strip_page_comment(md_text: str) -> str:
+    return re.sub(r"<!--\s*TRANG_SACH:.*?-->\s*", "", md_text).strip()
 
 
 def render_page_png_bytes(page: fitz.Page, dpi: int = 180) -> bytes:
@@ -143,23 +159,44 @@ def ocr_single_page(
     max_retries: int = 5,
 ) -> str:
     for attempt in range(1, max_retries + 1):
+        # Từ lần thử thứ 3 trở đi dùng prompt dự phòng + temperature 0.15 để tránh trả về rỗng
+        use_fallback = attempt >= 3
+        prompt_to_use = OCR_PROMPT_FALLBACK if use_fallback else OCR_PROMPT
+        temp = 0.15 if use_fallback else 0.0
+
         try:
             resp = client.models.generate_content(
                 model=model_name,
                 contents=[
                     types.Part.from_bytes(data=png_bytes, mime_type="image/png"),
-                    OCR_PROMPT,
+                    prompt_to_use,
                 ],
                 config=types.GenerateContentConfig(
-                    temperature=0.0,
+                    temperature=temp,
                 ),
             )
-            return normalize_nfc(resp.text or "")
+            raw_text = normalize_nfc(resp.text or "")
+            body_text = strip_page_comment(raw_text)
+
+            if len(body_text) >= 10:
+                return raw_text
+
+            # Kiểm tra lý do trả về rỗng (ví dụ RECITATION / SAFETY)
+            reason = ""
+            if getattr(resp, "candidates", None):
+                reason = str(getattr(resp.candidates[0], "finish_reason", ""))
+            wait_sec = min(30, 3 * attempt)
+            print(
+                f"    [Trang rỗng lần {attempt}/{max_retries}] finish_reason={reason or 'EMPTY'} "
+                f"-> Thử lại sau {wait_sec}s..."
+            )
+            time.sleep(wait_sec)
         except Exception as e:
             wait_sec = min(60, 4 * (2 ** (attempt - 1)))
             print(f"    [Lỗi lần {attempt}/{max_retries}]: {e} -> Chờ {wait_sec}s...")
             time.sleep(wait_sec)
-    raise RuntimeError("Vượt quá số lần thử lại khi gọi Gemini API.")
+
+    raise RuntimeError("Vượt quá số lần thử lại khi gọi Gemini API (hoặc API liên tục trả trang rỗng).")
 
 
 def extract_book_page_number(md_text: str, fallback_pdf_page: int) -> str:
@@ -169,14 +206,46 @@ def extract_book_page_number(md_text: str, fallback_pdf_page: int) -> str:
     return str(fallback_pdf_page)
 
 
+def _clean_heading_line(line: str) -> str:
+    s = line.strip()
+    s = re.sub(r"^[#>*\-\s]+", "", s)
+    s = re.sub(r"[*_`]+$", "", s)
+    return s.strip()
+
+
 def detect_chapter_lesson(md_text: str, prev_chuong: str, prev_bai: str) -> tuple[str, str]:
     chuong, bai = prev_chuong, prev_bai
-    for line in md_text.splitlines():
-        s = line.strip().lstrip("#").strip()
-        if re.match(r"^(Chương|PHẦN)\s+[0-9IVX]+", s, re.IGNORECASE):
+    lines = md_text.splitlines()
+
+    for idx, line in enumerate(lines):
+        s = _clean_heading_line(line)
+        if not s:
+            continue
+
+        # Tránh nhận nhầm dòng trong Mục lục (thường có số trang ở cuối hoặc dấu chấm ...)
+        if "..." in s or re.search(r"\s\d{1,3}$", s):
+            continue
+
+        if re.match(r"^(Chương|PHẦN)\s+[0-9IVX]+(\b|[\.:])", s, re.IGNORECASE):
+            # Nếu dòng chỉ có "CHƯƠNG 4" thì ghép thêm dòng tiêu đề ngay sau
+            if re.match(r"^(Chương|PHẦN)\s+[0-9IVX]+[\.:]?\s*$", s, re.IGNORECASE):
+                for nxt in lines[idx + 1 : idx + 3]:
+                    nxt_s = _clean_heading_line(nxt)
+                    if nxt_s and not re.match(r"^(Bài|Mục)\s+\d+", nxt_s, re.IGNORECASE):
+                        s = f"{s.rstrip('.:')}. {nxt_s}"
+                        break
             chuong = s
-        elif re.match(r"^Bài\s+\d+", s, re.IGNORECASE):
+
+        elif re.match(r"^Bài\s+\d+(\b|[\.:])", s, re.IGNORECASE):
+            # Nếu dòng chỉ có "BÀI 20" thì ghép thêm dòng tên bài ngay sau
+            if re.match(r"^Bài\s+\d+[\.:]?\s*$", s, re.IGNORECASE):
+                for nxt in lines[idx + 1 : idx + 3]:
+                    nxt_s = _clean_heading_line(nxt)
+                    if nxt_s and len(nxt_s) <= 120:
+                        s = f"{s.rstrip('.:')}. {nxt_s}"
+                        break
             bai = s
+
     return chuong, bai
 
 
@@ -208,18 +277,27 @@ def process_book(
     jsonl_path = out_dir / f"SGK_Lop_{lop}_OCR.jsonl"
     md_path = out_dir / f"SGK_Lop_{lop}_OCR.md"
 
-    # Đọc checkpoint các trang PDF đã hoàn thành
-    done_pages = {}
+    # Đọc checkpoint các trang PDF đã hoàn thành (TỰ ĐỘNG BỎ QUA TRANG TRẮNG ĐỂ CHẠY BÙ)
+    done_pages: dict[int, dict] = {}
+    blank_count = 0
     if jsonl_path.exists():
         with open(jsonl_path, "r", encoding="utf-8") as f:
             for line in f:
-                if line.strip():
-                    rec = json.loads(line)
-                    done_pages[int(rec["pdf_page"])] = rec
+                if not line.strip():
+                    continue
+                rec = json.loads(line)
+                page_num = int(rec["pdf_page"])
+                if len(rec.get("noi_dung", "").strip()) >= 10:
+                    done_pages[page_num] = rec
+                else:
+                    blank_count += 1
 
     print(
         f"\n📘 Bắt đầu OCR Lớp {lop}: {cfg['filename']} "
-        f"(PDF trang {p_start}..{p_end}/{total_pages}, đã xong {len(done_pages)} trang)"
+        f"(PDF trang {p_start}..{p_end}/{total_pages}, "
+        f"đã có nội dung {len(done_pages)} trang"
+        + (f", cần chạy bù {blank_count} trang trắng" if blank_count else "")
+        + ")"
     )
 
     cur_chuong = ""
@@ -231,8 +309,9 @@ def process_book(
 
         if pdf_page in done_pages:
             rec = done_pages[pdf_page]
-            cur_chuong = rec.get("chuong", cur_chuong)
-            cur_bai = rec.get("bai", cur_bai)
+            cur_chuong, cur_bai = detect_chapter_lesson(
+                rec.get("noi_dung", ""), cur_chuong, cur_bai
+            )
             continue
 
         page_obj = doc[pdf_page - 1]
@@ -240,7 +319,7 @@ def process_book(
         md_text = ocr_single_page(client, model_name, png_bytes)
 
         book_page = extract_book_page_number(md_text, pdf_page)
-        clean_md = re.sub(r"<!--\s*TRANG_SACH:.*?-->\s*", "", md_text).strip()
+        clean_md = strip_page_comment(md_text)
         cur_chuong, cur_bai = detect_chapter_lesson(clean_md, cur_chuong, cur_bai)
 
         record = {
@@ -263,8 +342,16 @@ def process_book(
         print(f"  ✓ Lớp {lop} | PDF tr.{pdf_page}/{p_end} (Sách tr.{book_page}) | {cur_bai or 'Chưa gắn bài'}")
         time.sleep(sleep_sec)
 
-    # Xuất lại file Markdown & JSONL sắp xếp đúng thứ tự trang
+    # Quét lại Chương/Bài tuần tự trên toàn bộ các trang đã sắp xếp để đảm bảo metadata chính xác
     ordered = [done_pages[k] for k in sorted(done_pages.keys())]
+    cur_chuong, cur_bai = "", ""
+    for rec in ordered:
+        # Bỏ qua 5 trang đầu (bìa, mục lục) khi bắt nhãn Chương/Bài chính
+        if rec["pdf_page"] > 5:
+            cur_chuong, cur_bai = detect_chapter_lesson(rec["noi_dung"], cur_chuong, cur_bai)
+            rec["chuong"] = cur_chuong
+            rec["bai"] = cur_bai
+
     with open(jsonl_path, "w", encoding="utf-8") as fj, open(md_path, "w", encoding="utf-8") as fm:
         fm.write(f"# {cfg['nguon']}\n\n")
         for rec in ordered:
@@ -272,17 +359,17 @@ def process_book(
             fm.write(f"---\n\n### Trang {rec['trang']} (PDF #{rec['pdf_page']}) — {rec['chuong']} | {rec['bai']}\n\n")
             fm.write(rec["noi_dung"] + "\n\n")
 
-    print(f"✅ Hoàn thành Lớp {lop}: {md_path.name} & {jsonl_path.name} ({len(ordered)} trang)")
+    print(f"✅ Hoàn thành Lớp {lop}: {md_path.name} & {jsonl_path.name} ({len(ordered)} trang có nội dung)")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="OCR 7 cuốn SGK Sinh học bằng Gemini API")
+    parser = argparse.ArgumentParser(description="OCR 7 cuốn SGK Sinh học bằng Gemini API (v2)")
     parser.add_argument("--pdf-dir", type=Path, required=True, help="Thư mục chứa 7 file PDF SGK")
     parser.add_argument("--out-dir", type=Path, default=Path("ocr_output"), help="Thư mục lưu kết quả .md và .jsonl")
     parser.add_argument("--lop", type=int, choices=[6, 7, 8, 9, 10, 11, 12], help="Chỉ chạy riêng 1 khối lớp")
     parser.add_argument("--start-page", type=int, default=None, help="Trang PDF bắt đầu (khi chạy riêng 1 lớp)")
     parser.add_argument("--end-page", type=int, default=None, help="Trang PDF kết thúc (khi chạy riêng 1 lớp)")
-    parser.add_argument("--model", type=str, default="gemini-2.5-flash", help="Tên model Gemini")
+    parser.add_argument("--model", type=str, default="gemini-3.5-flash-lite", help="Tên model Gemini")
     parser.add_argument("--dpi", type=int, default=180, help="Độ phân giải ảnh render từ PDF (mặc định 180)")
     parser.add_argument("--sleep", type=float, default=1.2, help="Thời gian nghỉ giữa các trang (giây)")
     args = parser.parse_args()
