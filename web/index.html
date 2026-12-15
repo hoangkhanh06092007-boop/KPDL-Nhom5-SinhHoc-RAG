@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioCore — Trợ lý RAG Sinh học SGK 6–12</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Markdown & KaTeX (LaTeX) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <!-- Mobile topbar -->
+  <header class="mobile-header">
+    <button id="btnMobileMenu" class="icon-btn" aria-label="Mở menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <div class="mobile-brand">
+      <span class="brand-dot"></span>
+      <span>BioCore</span>
+    </div>
+    <button id="btnMobileSettings" class="icon-btn" aria-label="Cài đặt">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+              <path d="M9 4C9 10 23 10 23 16C23 22 9 22 9 28" stroke="#2DD4A8" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M23 4C23 10 9 10 9 16C9 22 23 22 23 28" stroke="#6EE7CE" stroke-width="2.4" stroke-linecap="round" opacity="0.85"/>
+              <line x1="11.5" y1="8" x2="20.5" y2="8" stroke="#2DD4A8" stroke-width="1.8" stroke-linecap="round"/>
+              <line x1="12" y1="16" x2="20" y2="16" stroke="#F2D28B" stroke-width="2" stroke-linecap="round"/>
+              <line x1="11.5" y1="24" x2="20.5" y2="24" stroke="#2DD4A8" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">BioCore</div>
+            <div class="brand-sub">SGK Sinh học 6–12</div>
+          </div>
+        </div>
+
+        <nav class="nav-list" role="tablist" aria-label="Chức năng chính">
+          <button class="nav-item active" data-tab="chat" role="tab" aria-selected="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span>Hỏi đáp SGK</span>
+          </button>
+          <button class="nav-item" data-tab="quiz" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <span>Luyện tập & Kiểm tra</span>
+          </button>
+          <button class="nav-item" data-tab="study" role="tab" aria-selected="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>Ôn tập trọng tâm</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-divider"></div>
+
+        <div class="history-section">
+          <button id="btnNewChat" class="btn-new-chat">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Cuộc trò chuyện mới</span>
+          </button>
+          <div class="section-label">Gần đây</div>
+          <div id="chatHistoryList" class="history-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="statusBadge" class="status-pill" title="Trạng thái kết nối Backend RAG">
+          <span class="status-dot"></span>
+          <span id="statusText">Đang kết nối...</span>
+        </div>
+        <div class="footer-actions">
+          <button id="btnThemeToggle" class="icon-btn" title="Đổi giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng / Tối">
+            <svg id="iconSun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg id="iconMoon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button id="btnSettings" class="icon-btn" title="Cài đặt API Key" aria-label="Cài đặt API Key">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-area">
+      <!-- ==================== TAB 1: CHAT RAG ==================== -->
+      <section id="tab-chat" class="tab-panel active">
+        <div class="chat-filter-bar">
+          <div class="filter-group">
+            <select id="chatLop" class="bio-select" aria-label="Chọn khối lớp">
+              <option value="">Tất cả lớp (6–12)</option>
+            </select>
+            <select id="chatChuong" class="bio-select" aria-label="Chọn chương" disabled>
+              <option value="">Tất cả chương</option>
+            </select>
+            <select id="chatBai" class="bio-select" aria-label="Chọn bài học" disabled>
+              <option value="">Tất cả bài</option>
+            </select>
+          </div>
+          <button id="btnClearFilter" class="btn-ghost-sm" style="display:none;" title="Xóa bộ lọc">✕ Bỏ lọc</button>
+        </div>
+
+        <div id="chatScroll" class="chat-scroll">
+          <!-- Welcome state when empty -->
+          <div id="chatEmptyState" class="chat-empty">
+            <div class="hero-emblem" aria-hidden="true">
+              <svg width="46" height="46" viewBox="0 0 32 32" fill="none">
+                <path d="M9 4C9 10 23 10 23 16C23 22 9 22 9 28" stroke="#2DD4A8" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M23 4C23 10 9 10 9 16C9 22 23 22 23 28" stroke="#6EE7CE" stroke-width="2.2" stroke-linecap="round"/>
+                <line x1="11.5" y1="8" x2="20.5" y2="8" stroke="#2DD4A8" stroke-width="1.8" stroke-linecap="round"/>
+                <line x1="12" y1="16" x2="20" y2="16" stroke="#F2D28B" stroke-width="2" stroke-linecap="round"/>
+                <line x1="11.5" y1="24" x2="20.5" y2="24" stroke="#2DD4A8" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <h1 class="hero-title">Chào bạn, hôm nay học bài Sinh học nào?</h1>
+            <p class="hero-desc">Trả lời chuẩn SGK Kết nối tri thức (Lớp 6–12) kèm trích dẫn số trang và hình minh hoạ.</p>
+            <div class="starter-grid">
+              <button class="starter-chip" data-q="Quá trình phiên mã diễn ra như thế nào?" data-lop="12">
+                Quá trình phiên mã diễn ra như thế nào?
+              </button>
+              <button class="starter-chip" data-q="Cấu tạo và chức năng của tế bào nhân thực gồm những thành phần nào?" data-lop="10">
+                Cấu tạo và chức năng của tế bào nhân thực?
+              </button>
+              <button class="starter-chip" data-q="Các quy luật di truyền của Mendel có nội dung gì?" data-lop="9">
+                Các quy luật di truyền của Mendel là gì?
+              </button>
+            </div>
+          </div>
+
+          <!-- Messages container -->
+          <div id="chatMessages" class="chat-messages"></div>
+        </div>
+
+        <div class="chat-composer-wrap">
+          <div id="composerPreview" class="composer-preview" style="display:none;">
+            <img id="composerPreviewImg" src="" alt="Ảnh đính kèm" />
+            <span id="composerPreviewName" class="preview-name"></span>
+            <button type="button" id="btnRemoveImage" class="preview-remove" aria-label="Gỡ ảnh" title="Gỡ ảnh">✕</button>
+          </div>
+          <form id="chatForm" class="chat-composer">
+            <input type="file" id="chatImageInput" accept="image/png,image/jpeg,image/webp" hidden />
+            <button type="button" id="btnAttachImage" class="btn-attach" title="Tải ảnh sơ đồ / bài tập Sinh học (hoặc dán Ctrl+V)" aria-label="Tải ảnh lên">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3" ry="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            </button>
+            <textarea
+              id="chatInput"
+              rows="1"
+              placeholder="Đặt câu hỏi hoặc tải/dán ảnh Sinh học lớp 6–12..."
+              autocomplete="off"
+            ></textarea>
+            <button type="submit" id="btnSendChat" class="btn-send" aria-label="Gửi câu hỏi">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: QUIZ ==================== -->
+      <section id="tab-quiz" class="tab-panel">
+        <div class="panel-container">
+          <div class="panel-header">
+            <div>
+              <h1 class="panel-title">Luyện tập & Kiểm tra</h1>
+              <p class="panel-sub">Tạo đề tương tác chuẩn SGK gồm 3 dạng câu hỏi, tự chấm điểm & giải thích chi tiết.</p>
+            </div>
+            <button id="btnPrintQuiz" class="btn-outline no-print" style="display:none;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>In đề</span>
+            </button>
+          </div>
+
+          <form id="quizForm" class="config-card no-print">
+            <div class="config-grid">
+              <div class="field">
+                <label for="quizLop">Khối lớp</label>
+                <select id="quizLop" class="bio-select" required></select>
+              </div>
+              <div class="field">
+                <label for="quizBai">Bài học</label>
+                <select id="quizBai" class="bio-select">
+                  <option value="">Tổng hợp cả lớp</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="quizCount">Số câu</label>
+                <select id="quizCount" class="bio-select">
+                  <option value="3">3 câu</option>
+                  <option value="5">5 câu</option>
+                  <option value="6" selected>6 câu</option>
+                  <option value="9">9 câu</option>
+                  <option value="12">12 câu</option>
+                </select>
+              </div>
+              <div class="field field-sm">
+                <label for="quizLevel">Mức độ</label>
+                <select id="quizLevel" class="bio-select">
+                  <option value="">Phân bổ đều</option>
+                  <option value="Nhận biết">Nhận biết</option>
+                  <option value="Thông hiểu">Thông hiểu</option>
+                  <option value="Vận dụng">Vận dụng</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="quiz-types-row">
+              <div class="type-chips" role="group" aria-label="Dạng câu hỏi">
+                <label class="type-chip">
+                  <input type="checkbox" name="qtype" value="Trắc nghiệm nhiều lựa chọn" checked />
+                  <span>Trắc nghiệm A/B/C/D</span>
+                </label>
+                <label class="type-chip">
+                  <input type="checkbox" name="qtype" value="Đúng/Sai" checked />
+                  <span>Đúng / Sai</span>
+                </label>
+                <label class="type-chip">
+                  <input type="checkbox" name="qtype" value="Trả lời ngắn" checked />
+                  <span>Trả lời ngắn</span>
+                </label>
+              </div>
+              <button type="submit" id="btnGenQuiz" class="btn-primary">
+                <span>Tạo bài kiểm tra</span>
+              </button>
+            </div>
+          </form>
+
+          <div id="quizLoading" class="loading-box" style="display:none;">
+            <div class="spinner"></div>
+            <span>Đang biên soạn câu hỏi bám sát SGK...</span>
+          </div>
+
+          <div id="quizScoreBanner" class="score-banner" style="display:none;"></div>
+          <div id="quizContainer" class="quiz-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: STUDY HELPER ==================== -->
+      <section id="tab-study" class="tab-panel">
+        <div class="panel-container">
+          <div class="panel-header">
+            <div>
+              <h1 class="panel-title">Ôn tập trọng tâm</h1>
+              <p class="panel-sub">Tóm tắt nhanh khái niệm cốt lõi, cơ chế chính và điểm hay nhầm lẫn theo từng bài SGK.</p>
+            </div>
+            <button id="btnPrintStudy" class="btn-outline no-print" style="display:none;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>In phiếu ôn tập</span>
+            </button>
+          </div>
+
+          <form id="studyForm" class="config-card no-print">
+            <div class="study-row">
+              <div class="field field-sm">
+                <label for="studyLop">Khối lớp</label>
+                <select id="studyLop" class="bio-select" required></select>
+              </div>
+              <div class="field field-grow">
+                <label for="studyBai">Bài học cần tóm tắt</label>
+                <select id="studyBai" class="bio-select" required></select>
+              </div>
+              <button type="submit" id="btnGenStudy" class="btn-primary">
+                <span>Tóm tắt bài học</span>
+              </button>
+            </div>
+          </form>
+
+          <div id="studyLoading" class="loading-box" style="display:none;">
+            <div class="spinner"></div>
+            <span>Đang tổng hợp kiến thức trọng tâm từ SGK...</span>
+          </div>
+
+          <div id="studyResult" class="study-result" style="display:none;"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- LIGHTBOX MODAL (Phóng to ảnh SGK) -->
+  <div id="lightbox" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="lightbox-card">
+      <button id="btnCloseLightbox" class="lightbox-close" aria-label="Đóng ảnh">✕</button>
+      <img id="lightboxImg" src="" alt="Hình minh hoạ SGK" />
+      <div class="lightbox-footer">
+        <span id="lightboxCaption"></span>
+        <a id="lightboxDrive" href="#" target="_blank" rel="noopener noreferrer" style="display:none;">Mở ảnh gốc ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL (Nhập Gemini API Key tuỳ chọn cho GV) -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="settings-card">
+      <div class="settings-head">
+        <h2>Cài đặt hệ thống</h2>
+        <button id="btnCloseSettings" class="icon-btn" aria-label="Đóng">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="field">
+          <label for="inputApiKey">GEMINI_API_KEY tuỳ chọn (gửi qua header <code>X-Gemini-Api-Key</code>)</label>
+          <input id="inputApiKey" type="password" class="bio-input" placeholder="Để trống để dùng khóa mặc định trong .env" />
+          <p class="field-hint">Khóa chỉ lưu cục bộ trên trình duyệt này (localStorage), không gửi ra ngoài.</p>
+        </div>
+        <div id="settingsHealthInfo" class="health-box"></div>
+      </div>
+      <div class="settings-foot">
+        <button id="btnClearApiKey" class="btn-ghost-sm" type="button">Dùng mặc định (.env)</button>
+        <button id="btnSaveApiKey" class="btn-primary" type="button">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
